@@ -1,0 +1,54 @@
+
+! pip install faiss-cpu
+import faiss
+from transformers import pipeline
+from sentence_transformers import SentenceTransformer
+
+documents = [
+    "Bangalore to Goa flights take around 1 hour 20 minutes. Tickets start from Rs. 3500.",
+    "Goa budget hotels cost Rs. 1500 to Rs. 3000 per night. Luxury hotels cost Rs. 6000 or more.",
+    "Popular attractions include Baga Beach, Calangute Beach, Fort Aguada, Dudhsagar Falls and Anjuna Beach.",
+    "Baga Beach is famous for water sports and nightlife. Calangute Beach is popular for families and shopping.",
+    "Fort Aguada is a historic Portuguese fort with beautiful sea views.",
+    "Dudhsagar Falls is a famous waterfall with jeep tours and trekking routes.",
+    "Three-day itinerary: Day 1 Baga Beach, Day 2 Fort Aguada and Calangute Beach, Day 3 Dudhsagar Falls.",
+    "November to February is the best time to visit Goa.",
+    "Goa transport includes taxis, scooters and buses. Scooters cost Rs. 300 to Rs. 500 per day."
+]
+
+embedding_model = SentenceTransformer(
+    "all-MiniLM-L6-v2"
+)
+document_embeddings=embedding_model.encode(documents)
+dimensions=document_embeddings.shape[1]
+
+index=faiss.IndexFlatL2(dimensions)
+index.add(document_embeddings)
+
+generator=pipeline("text-generation",model="google/flan-t5-small")
+
+question=input("enter your question : ")
+question_embeddings=embedding_model.encode([question])
+distance,indices=index.search(question_embeddings,k=3)
+retrived_content=[
+    documents[i] for i in indices[0]
+]
+context="\n".join(retrived_content)
+
+
+prompt=f"""
+you are legal document analysis assistant.
+use retrived legal content only.
+
+legal content :
+{context}
+
+question:
+{question}
+"""
+
+answer=generator(
+    prompt,
+    max_new_tokens=100
+)[0]["generated_text"]
+print(answer)
