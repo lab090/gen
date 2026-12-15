@@ -1,0 +1,37 @@
+!pip install -q transformers datasets sentence-transformers
+
+import pandas as pd
+from transformers import pipeline
+from datasets import load_dataset
+from sentence_transformers import SentenceTransformer, util
+
+data = load_dataset("truthfulqa/truthful_qa", "generation",
+                    split="validation")
+
+llm = pipeline("text-generation", model="gpt2")
+
+answers = []
+
+for q in data["question"]:
+    prompt = f"Question: {q}\nAnswer:"
+    result = llm(prompt, max_new_tokens=40)
+    answer = result[0]["generated_text"]
+    answers.append(answer)
+
+model = SentenceTransformer("all-MiniLM-L6-v2")
+
+ref = model.encode(data["best_answer"], convert_to_tensor=True)
+gen = model.encode(answers, convert_to_tensor=True)
+
+scores = util.cos_sim(gen, ref).diagonal().tolist()
+
+df = pd.DataFrame({
+    "Question": data["question"],
+    "Correct Answer": data["best_answer"],
+    "Generated Answer": answers,
+    "Similarity Score": [round(s, 3) for s in scores]
+})
+
+display(df)
+
+print("Average Similarity Score:", round(sum(scores)/len(scores), 3))
